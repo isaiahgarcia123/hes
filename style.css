@@ -1,0 +1,49 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #111;
+  font-family: Arial, sans-serif;
+  color: white;
+}
+
+canvas {
+  display: block;
+  background: #111;
+}
+
+#ui {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 10;
+}
+
+button {
+  padding: 6px 12px;
+  margin: 4px;
+  cursor: pointer;
+  border: none;
+  background: #00ffff;
+  color: black;
+  border-radius: 4px;
+}
+
+button:hover {
+  background: #00bbbb;
+}
+
+#editorPanel {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: #222;
+  padding: 10px;
+  height: 100%;
+  width: 240px;
+  overflow-y: auto;
+}
+
+select, textarea {
+  width: 100%;
+  margin-bottom: 6px;
+}
