@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Neon Dash Advanced</title>
+<style>
+body { margin:0; overflow:hidden; background:#111; font-family:Arial; color:white; }
+canvas { display:block; background:#111; }
+#ui {
+  position:absolute;
+  top:10px;
+  left:10px;
+  z-index:10;
+}
+button {
+  padding:6px 12px;
+  margin:4px;
+  cursor:pointer;
+}
+#editorPanel {
+  position:absolute;
+  right:0;
+  top:0;
+  background:#222;
+  padding:10px;
+  height:100%;
+  width:220px;
+  overflow:auto;
+}
+input, select {
+  width:100%;
+  margin-bottom:5px;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <button onclick="startGame()">Play</button>
+  <button onclick="toggleEditor()">Editor</button>
+  <button onclick="togglePause()">Pause</button>
+  <div>Progress: <span id="progress">0%</span></div>
+</div>
+
+<div id="editorPanel" style="display:none;">
+  <h3>Level Editor</h3>
+  <select id="tool">
+    <option value="block">Block</option>
+    <option value="spike">Spike</option>
+    <option value="portal_cube">Cube Portal</option>
+    <option value="portal_ship">Ship Portal</option>
+    <option value="portal_ball">Ball Portal</option>
+    <option value="portal_wave">Wave Portal</option>
+    <option value="speed">Speed Portal</option>
+    <option value="gravity">Gravity Portal</option>
+  </select>
+  <button onclick="exportLevel()">Export</button>
+  <textarea id="levelData" rows="8"></textarea>
+  <button onclick="importLevel()">Import</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let game = {
+  running:false,
+  paused:false,
+  mode:"cube",
+  speed:300,
+  gravity:2000,
+  progress:0,
+  cameraX:0,
+  objects:[],
+  checkpoints:[],
+  particles:[]
+};
+
+let player = {
+  x:150,
+  y:0,
+  w:40,
+  h:40,
+  dy:0,
+  gravityDir:1,
+  alive:true
+};
+
+let lastTime=0;
+
+function resetPlayer(){
+  player.y = canvas.height - 140;
+  player.dy = 0;
+  player.gravityDir = 1;
+  player.alive=true;
+  game.cameraX=0;
+  game.progress=0;
+}
+
+function startGame(){
+  resetPlayer();
+  game.running=true;
+  game.paused=false;
+}
+
+function togglePause(){
+  game.paused=!game.paused;
+}
+
+function toggleEditor(){
+  let panel=document.getElementById("editorPanel");
+  panel.style.display=panel.style.display==="none"?"block":"none";
+}
+
+function update(dt){
+  if(!game.running || game.paused) return;
+
+  game.cameraX += game.speed * dt;
+  game.progress = Math.min(100, (game.cameraX/5000)*100);
+  document.getElementById("progress").innerText=Math.floor(game.progress)+"%";
+
+  updatePlayer(dt);
+  updateParticles(dt);
+
+  if(!player.alive){
+    resetPlayer();
+  }
+}
+
+function updatePlayer(dt){
+  if(game.mode==="cube"||game.mode==="ball"){
+    player.dy += game.gravity * player.gravityDir * dt;
+  }
+
+  if(game.mode==="ship"){
+    if(keys["Space"]) player.dy -= 3000*dt;
+    player.dy += 1500*dt;
+  }
+
+  if(game.mode==="wave"){
+    if(keys["Space"]) player.dy = -800;
+    else player.dy = 800;
+  }
+
+  player.y += player.dy*dt;
+
+  let ground = canvas.height-100;
+
+  if(game.mode!=="ship" && game.mode!=="wave"){
+    if(player.gravityDir===1 && player.y+player.h>ground){
+      player.y=ground-player.h;
+      player.dy=0;
+    }
+    if(player.gravityDir===-1 && player.y<0){
+      player.y=0;
+      player.dy=0;
+    }
+  }
+
+  checkCollisions();
+}
+
+function checkCollisions(){
+  for(let obj of game.objects){
+    let ox=obj.x - game.cameraX;
+    if(rectCollision(player,{x:ox,y:obj.y,w:obj.w,h:obj.h})){
+      if(obj.type==="block") player.alive=false;
+      if(obj.type==="spike") player.alive=false;
+
+      if(obj.type==="portal_cube") game.mode="cube";
+      if(obj.type==="portal_ship") game.mode="ship";
+      if(obj.type==="portal_ball") game.mode="ball";
+      if(obj.type==="portal_wave") game.mode="wave";
+      if(obj.type==="speed") game.speed+=50;
+      if(obj.type==="gravity") player.gravityDir*=-1;
+
+      spawnParticles(player.x+20,player.y+20);
+    }
+  }
+}
+
+function spawnParticles(x,y){
+  for(let i=0;i<10;i++){
+    game.particles.push({
+      x,y,
+      dx:(Math.random()-0.5)*300,
+      dy:(Math.random()-0.5)*300,
+      life:1
+    });
+  }
+}
+
+function updateParticles(dt){
+  for(let p of game.particles){
+    p.x+=p.dx*dt;
+    p.y+=p.dy*dt;
+    p.life-=dt;
+  }
+  game.particles=game.particles.filter(p=>p.life>0);
+}
+
+function rectCollision(a,b){
+  return a.x < b.x+b.w &&
+         a.x+a.w > b.x &&
+         a.y < b.y+b.h &&
+         a.y+a.h > b.y;
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="#0f0";
+  ctx.fillRect(0,canvas.height-100,canvas.width,100);
+
+  for(let obj of game.objects){
+    let x=obj.x-game.cameraX;
+    ctx.fillStyle=obj.type==="spike"?"#f00":
+                  obj.type==="block"?"#0ff":
+                  "#ff0";
+    ctx.fillRect(x,obj.y,obj.w,obj.h);
+  }
+
+  ctx.fillStyle="#00ffff";
+  ctx.fillRect(player.x,player.y,player.w,player.h);
+
+  for(let p of game.particles){
+    ctx.globalAlpha=p.life;
+    ctx.fillStyle="#fff";
+    ctx.fillRect(p.x,p.y,3,3);
+    ctx.globalAlpha=1;
+  }
+}
+
+function gameLoop(time){
+  let dt=(time-lastTime)/1000;
+  lastTime=time;
+  update(dt);
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+
+let keys={};
+document.addEventListener("keydown",e=>{
+  keys[e.code]=true;
+  if(e.code==="Space" && game.mode==="cube"){
+    if(player.y+player.h>=canvas.height-100)
+      player.dy=-800;
+  }
+});
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+canvas.addEventListener("click",e=>{
+  if(document.getElementById("editorPanel").style.display==="block"){
+    let tool=document.getElementById("tool").value;
+    game.objects.push({
+      type:tool,
+      x:e.clientX+game.cameraX,
+      y:e.clientY,
+      w:40,
+      h:40
+    });
+  }
+});
+
+function exportLevel(){
+  document.getElementById("levelData").value=
+    JSON.stringify(game.objects,null,2);
+}
+
+function importLevel(){
+  try{
+    game.objects=JSON.parse(
+      document.getElementById("levelData").value
+    );
+  }catch(e){
+    alert("Invalid JSON");
+  }
+}
+</script>
+</body>
+</html>
